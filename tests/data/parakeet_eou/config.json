@@ -1,0 +1,10 @@
+{
+  "numMelBins": 4,
+  "decoderHidden": 1,
+  "decoderLayers": 1,
+  "subsamplingFactor": 1,
+  "eouTokenId": 2,
+  "streaming": {
+    "outputFrames": 2
+  }
+}

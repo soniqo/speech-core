@@ -1,3 +1,8 @@
+// Exercise decoder invariants in Release builds as well as Debug builds.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+
 #include "speech_core/models/transducer_beam.h"
 
 #include <cassert>
@@ -162,7 +167,7 @@ struct TwoSentenceToy {
     static int predict(int /*token*/, int count) { return count + 1; }
 };
 
-static const Hyp run_two_sentences(bool continue_after_eou) {
+static Hyp run_two_sentences(bool continue_after_eou) {
     TwoSentenceToy toy;
     BeamParams p;
     p.beam_size = 4; p.max_symbols = 4; p.blank_id = 0; p.eou_id = 2; p.emit_bonus = 2.0f;
@@ -194,6 +199,47 @@ void test_continue_after_eou_keeps_decoding() {
     std::printf("  PASS: continue_after_eou_keeps_decoding\n");
 }
 
+void test_continuing_eou_shares_blank_slot() {
+    // At frame 0, both advances from prefix 1 outscore prefix 2. At frame 1,
+    // prefix 2 can emit token 4 and become the best transcript.
+    constexpr int blank = 0;
+    constexpr int eou = 3;
+    BeamParams p;
+    p.beam_size = 2;
+    p.max_symbols = 2;
+    p.blank_id = blank;
+    p.eou_id = eou;
+    p.continue_after_eou = true;
+
+    auto predict = [](int token, int /*last_token*/) { return token; };
+    for (float eou_logit : {-0.1f, 0.0f, 0.1f}) {
+        std::vector<float> logits;
+        auto joint = [&](int frame, int last_token) -> const std::vector<float>& {
+            logits.assign(5, -20.0f);
+            logits[blank] = 0.0f;
+            if (frame == 0 && last_token == 1) logits[eou] = eou_logit;
+            if (frame == 1 && last_token == 1) logits[1] = logits[2] = logits[4] = 0.0f;
+            if (frame == 1 && last_token == 2) {
+                logits[blank] = -20.0f;
+                logits[4] = 0.0f;
+            }
+            return logits;
+        };
+
+        std::vector<Hyp> beams{{{1}, 0.0, 1, 0}, {{2}, -0.8, 2, 0}};
+        beam_decode_frames(beams, 0, 1, p, joint, predict, no_bonus);
+        const Hyp* best = best_hyp(beams);
+        assert(best && best->tokens == std::vector<int>{1});
+        assert(best->eou_seen == (eou_logit > 0.0f));
+        assert(beams.size() == 2 && beams[0].tokens != beams[1].tokens);
+
+        beam_decode_frames(beams, 1, 1, p, joint, predict, no_bonus);
+        best = best_hyp(beams);
+        assert((best && best->tokens == std::vector<int>{2, 4}));
+    }
+    std::printf("  PASS: continuing_eou_shares_blank_slot\n");
+}
+
 int main() {
     std::printf("test_transducer_beam:\n");
     test_blank_bias_under_emits_without_reward();
@@ -203,6 +249,7 @@ int main() {
     test_eou_terminates_and_is_not_emitted();
     test_terminal_eou_drops_following_speech();
     test_continue_after_eou_keeps_decoding();
+    test_continuing_eou_shares_blank_slot();
     std::printf("All transducer beam tests passed.\n");
     return 0;
 }
