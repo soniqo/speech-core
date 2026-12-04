@@ -177,6 +177,7 @@ public:
             throw std::runtime_error("LiteRT: cannot open " + path);
         }
         const std::uint64_t size = static_cast<std::uint64_t>(f.tellg());
+        const LiteRtEnvironment environment = env();
         if (size > kBufferThreshold) {
             auto it = retained_buffers_.find(path);
             const std::vector<char>* buf_ptr = nullptr;
@@ -192,11 +193,13 @@ public:
                 buf_ptr = buf.get();
                 retained_buffers_.emplace(path, std::move(buf));
             }
-            litert_check(LiteRtCreateModelFromBuffer(buf_ptr->data(), buf_ptr->size(), &m),
+            litert_check(LiteRtCreateModelFromBuffer(
+                             environment, buf_ptr->data(), buf_ptr->size(), &m),
                          "CreateModelFromBuffer");
         } else {
             f.close();
-            litert_check(LiteRtCreateModelFromFile(path.c_str(), &m), "CreateModelFromFile");
+            litert_check(LiteRtCreateModelFromFile(environment, path.c_str(), &m),
+                         "CreateModelFromFile");
         }
 
         // Build compile options with the CPU accelerator. LiteRT rejects a
@@ -213,7 +216,7 @@ public:
         }
 
         LiteRtCompiledModel c = nullptr;
-        s = LiteRtCreateCompiledModel(env(), m, opts, &c);
+        s = LiteRtCreateCompiledModel(environment, m, opts, &c);
         LiteRtDestroyOptions(opts);
         if (s != kLiteRtStatusOk) {
             LiteRtDestroyModel(m);

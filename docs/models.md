@@ -269,9 +269,13 @@ Hardware-accelerated execution providers are picked automatically: NNAPI on Andr
 
 ## Building with LiteRT support
 
-The LiteRT backend uses Google's `ai-edge-litert` runtime (the modern LiteRT successor to the legacy TFLite C API — handles >2 GB models, ships prebuilt for all our target platforms).
+The LiteRT backend uses Google's LiteRT 2.4.1 runtime, which supports models
+larger than 2 GiB. Headers are vendored in `third_party/litert/`. Refresh
+any older `libLiteRt` before rebuilding. The file and buffer loaders require
+a `LiteRtEnvironment` argument with the updated C ABI.
 
-Headers are vendored in `third_party/litert/` (no setup needed). The shared library `libLiteRt.{so,dylib,dll}` is extracted from the `ai-edge-litert` PyPI wheel:
+On desktop, the fetch script extracts the runtime from the `ai-edge-litert`
+PyPI wheel.
 
 ```bash
 scripts/fetch_litert.sh build/litert       # PYTHON=python3.11 if 'python3' is older
@@ -281,13 +285,18 @@ cmake -S . -B build \
 cmake --build build
 ```
 
-`LITERT_DIR` points at a directory containing the runtime library:
+On Android, update the runtime when updating the speech-core revision. Copy
+`jni/<abi>/libLiteRt.so` from Google Maven's
+`com.google.ai.edge.litert:litert:2.4.1` AAR to
+`${LITERT_DIR}/<abi>/libLiteRt.so` for each target ABI.
+
+Use the following library layout under `LITERT_DIR`.
 
 | Platform | File |
 |---|---|
 | macOS | `libLiteRt.dylib` |
 | Linux | `libLiteRt.so` |
-| Windows | `LiteRt.dll` + `LiteRt.lib` |
+| Windows | `libLiteRt.dll` + `libLiteRt.lib` |
 | Android | `${ANDROID_ABI}/libLiteRt.so` |
 
 `SPEECH_CORE_WITH_ONNX` and `SPEECH_CORE_WITH_LITERT` are independent — enable either, both, or neither. Both flags produce separate static libraries (`speech_core_models`, `speech_core_models_litert`); consumers link only what they use.
@@ -1591,13 +1600,16 @@ A separate `test_litert_models` target is added when `SPEECH_CORE_WITH_LITERT=ON
 ```bash
 scripts/fetch_litert.sh build/litert        # extracts libLiteRt from ai-edge-litert wheel
 scripts/download_models_litert.sh           # standard public LiteRT bundles, including Kokoro
-scripts/download_voxcpm2_litert.sh          # VoxCPM2 bundle (mixed int8/fp16, ~6.4 GB, optional)
+scripts/download_voxcpm2_litert.sh          # optional VoxCPM2 bundle in scripts/models-voxcpm2
 cmake -B build -DSPEECH_CORE_WITH_LITERT=ON -DLITERT_DIR=$PWD/build/litert
 cmake --build build
 SPEECH_LITERT_MODEL_DIR=scripts/models-litert ctest --test-dir build --output-on-failure
 ```
 
-Each per-model test skips cleanly when its files aren't in `SPEECH_LITERT_MODEL_DIR`. The weekly CI workflow (`.github/workflows/weekly-voxcpm2.yml`) downloads the VoxCPM2 bundle and runs an end-to-end synth → Parakeet STT round-trip; the daily nightly skips VoxCPM2 to keep the cache budget reasonable.
+Each per-model test skips when its files are missing from
+`SPEECH_LITERT_MODEL_DIR`. Set it to `scripts/models-voxcpm2` to test the
+VoxCPM2 bundle. The weekly CI workflow also runs a synthesis and Parakeet
+transcription round-trip. [VoxCPM2 integration workflow](../.github/workflows/weekly-voxcpm2.yml)
 
 ## Bring-your-own model
 

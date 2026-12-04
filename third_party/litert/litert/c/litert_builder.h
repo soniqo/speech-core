@@ -42,7 +42,8 @@ LiteRtStatus LiteRtBuilderBuildTensor(
     LiteRtUnrankedTensorType unranked_tensor_type, LiteRtWeights weights,
     LiteRtQuantizationTypeId quantization_type_id,
     LiteRtQuantizationPerTensor per_tensor_quantization,
-    LiteRtQuantizationPerChannel per_channel_quantization, const char* name,
+    LiteRtQuantizationPerChannel per_channel_quantization,
+    LiteRtQuantizationBlockWise block_wise_quantization, const char* name,
     LiteRtTensor* new_tensor);
 
 // Builds weights for a tensor. Builder will take the ownership of the data,
@@ -67,11 +68,16 @@ LiteRtStatus LiteRtBuilderBuildOp(LiteRtBuilder builder, LiteRtOpCode op_code,
 // This function is performed transactionally within the builder context.
 LiteRtStatus LiteRtBuilderEraseOp(LiteRtBuilder builder, LiteRtOp op_to_erase);
 
+struct LiteRtCompilerContext;
+
 // Function pointer type for a rewrite pattern (also known as a transformation).
-// A LiteRtPatternFn takes an LiteRtOp and an LiteRtBuilder
-// instance. It can analyze the OP and use the builder to modify the graph,
-// for example, by replacing the OP with a sequence of other operations.
-typedef LiteRtStatus (*LiteRtPatternFn)(LiteRtBuilder builder, LiteRtOp op);
+// A LiteRtPatternFn takes a LiteRtCompilerContext, an LiteRtBuilder and an
+// LiteRtOp instance. It can analyze the OP and use the builder to modify
+// the graph, for example, by replacing the OP with a sequence of other
+// operations.
+typedef LiteRtStatus (*LiteRtPatternFn)(
+    const struct LiteRtCompilerContext* context, LiteRtBuilder builder,
+    LiteRtOp op);
 
 #ifdef __cplusplus
 }

@@ -4,13 +4,13 @@
 #
 # Usage:
 #     scripts/fetch_litert.sh [output_dir] [ai-edge-litert_version]
-# Defaults: output_dir = build/litert ; version = 2.1.5
+# Defaults: output_dir = build/litert ; version = 2.4.1
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/build/litert}"
-VERSION="${2:-2.1.5}"
+VERSION="${2:-2.4.1}"
 
 mkdir -p "$OUT"
 
@@ -19,8 +19,8 @@ mkdir -p "$OUT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# ai-edge-litert wheels are published per CPython tag. v2.1.5 needs Python
-# 3.10+ — point PYTHON at a newer interpreter on systems where python3 is older.
+# ai-edge-litert 2.4.1 publishes wheels for CPython 3.10 and later.
+# Set PYTHON to a supported interpreter if python3 is older.
 PY="${PYTHON:-python3}"
 echo "[fetch_litert] Using $PY ($("$PY" -V 2>&1))"
 echo "[fetch_litert] Downloading ai-edge-litert==$VERSION to $TMP"

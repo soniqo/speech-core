@@ -128,7 +128,7 @@ jobs:
           # ai-edge-litert wheel version + model download script + per-OS:
           # the libLiteRt binary differs (.so vs .dll/.lib) so we keep a
           # separate cache slot per OS.
-          key: litert-models-aiedge2.1.5-${{ runner.os }}-${{ hashFiles('scripts/download_models_litert.sh', 'scripts/fetch_litert.sh') }}
+          key: litert-models-aiedge2.4.1-${{ runner.os }}-${{ hashFiles('scripts/download_models_litert.sh', 'scripts/fetch_litert.sh') }}
 
       - name: Fetch libLiteRt from ai-edge-litert wheel (if not cached)
         shell: bash
