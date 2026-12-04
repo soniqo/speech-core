@@ -1,7 +1,7 @@
 #pragma once
 
-// Minimal stable TensorFlow Lite C ABI used by the Kokoro wrapper. libLiteRt
-// 2.1.x exports these symbols alongside the newer LiteRtCompiledModel API.
+// Minimal TensorFlow Lite C ABI used by the Kokoro wrapper. The Windows and
+// Android LiteRT 2.4.1 runtimes export these symbols alongside CompiledModel.
 // Keeping the declarations private avoids vendoring TFLite's much larger
 // public header tree just for fixed-shape interpreter calls.
 
@@ -23,7 +23,7 @@ struct TfLiteTensor;
 struct TfLiteOpaqueDelegate;
 struct TfLiteXNNPackDelegateWeightsCache;
 
-// LiteRT 2.1.5's public XNNPACK delegate options ABI.
+// LiteRT 2.4.1's public XNNPACK delegate options ABI.
 struct TfLiteXNNPackDelegateOptions {
     std::int32_t num_threads;
     std::uint32_t runtime_flags;

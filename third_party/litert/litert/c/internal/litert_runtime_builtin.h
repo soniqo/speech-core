@@ -12,25 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef ODML_LITERT_LITERT_C_INTERNAL_LITERT_LOGGING_HELPER_WITH_RUNTIME_CONTEXT_H_
-#define ODML_LITERT_LITERT_C_INTERNAL_LITERT_LOGGING_HELPER_WITH_RUNTIME_CONTEXT_H_
+#ifndef THIRD_PARTY_ODML_LITERT_LITERT_CC_INTERNAL_LITERT_RUNTIME_BUILTIN_H_
+#define THIRD_PARTY_ODML_LITERT_LITERT_CC_INTERNAL_LITERT_RUNTIME_BUILTIN_H_
 
-#include "litert/c/litert_common.h"
-
-typedef struct LiteRtRuntimeContext LiteRtRuntimeContext;
+#include "litert/c/internal/litert_runtime_c_api.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// Propagates the minimum logger severity from environment options to the
-// default logger using the runtime context.
-LiteRtStatus LiteRtPropagateMinLoggerSeverityWithRuntimeContext(
-    const LiteRtRuntimeContext* runtime_context,
-    LiteRtEnvironmentOptions options);
+/// Gets the builtin LiteRT runtime implementation.
+const LiteRtRuntimeCApiStruct* GetLiteRtRuntimeBuiltin();
 
 #ifdef __cplusplus
-}
+}  // extern "C"
 #endif
 
-#endif  // ODML_LITERT_LITERT_C_INTERNAL_LITERT_LOGGING_HELPER_WITH_RUNTIME_CONTEXT_H_
+#endif  // THIRD_PARTY_ODML_LITERT_LITERT_CC_INTERNAL_LITERT_RUNTIME_BUILTIN_H_

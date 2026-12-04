@@ -27,11 +27,10 @@ clone CLI (listening test) and via the regression test (automated).
 
 - CMake ≥ 3.22, a C++17 toolchain (MSVC 2022 / clang / gcc), git, Python 3.10+
   with `numpy` and `scipy`.
-- `libLiteRt` for your platform — on Windows the repo vendors it under
-  `litert/`; on Linux/macOS run `scripts/fetch_litert.sh` to extract it from
-  the `ai-edge-litert` PyPI wheel.
-- The VoxCPM2 LiteRT bundle (~4.6 GB): `scripts/download_models_litert.sh`
-  fetches it into `scripts/models-litert/`.
+- The matching LiteRT runtime for your platform. Run
+  `scripts/fetch_litert.sh build/litert`. [LiteRT setup](models.md#building-with-litert-support)
+- The VoxCPM2 LiteRT bundle. Run `scripts/download_voxcpm2_litert.sh` to
+  fetch it into `scripts/models-voxcpm2/`.
 - Two reference clips:
   - **Quiet** (the case being fixed): any mono speech WAV with RMS below ~0.01.
     To fabricate one from a normal clip:
@@ -49,7 +48,7 @@ clone CLI (listening test) and via the regression test (automated).
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release \
     -DSPEECH_CORE_WITH_LITERT=ON \
-    -DLITERT_DIR=path/to/litert        # repo's litert/ dir on Windows
+    -DLITERT_DIR="$PWD/build/litert"
 cmake --build build --config Release --target speech_voxcpm2_clone test_litert_models -j
 ```
 
@@ -63,7 +62,7 @@ Run the same text through both references:
 (else the per-user cache dir). An explicit first-arg directory still wins.
 
 ```bash
-export SPEECH_LITERT_MODEL_DIR=scripts/models-litert
+export SPEECH_LITERT_MODEL_DIR=scripts/models-voxcpm2
 
 ./build/speech_voxcpm2_clone quiet_ref.wav \
     "The quick brown fox jumps over the lazy dog" out_quiet.wav
@@ -110,7 +109,7 @@ drop in any quiet clip (it is intentionally not committed):
 ```bash
 cp quiet_ref.wav tests/data/test_hindi_ref.wav
 
-SPEECH_LITERT_MODEL_DIR=scripts/models-litert \
+SPEECH_LITERT_MODEL_DIR=scripts/models-voxcpm2 \
 SPEECH_VOXCPM2_WAV_DUMP=/tmp/voxcpm2-wavs \
 ./build/test_litert_models
 ```

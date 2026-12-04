@@ -12,22 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef ODML_LITERT_LITERT_C_INTERNAL_LITERT_LOGGING_HELPER_H_
-#define ODML_LITERT_LITERT_C_INTERNAL_LITERT_LOGGING_HELPER_H_
+#ifndef THIRD_PARTY_ODML_LITERT_LITERT_C_INTERNAL_LITERT_RUNTIME_API_EXPORT_H_
+#define THIRD_PARTY_ODML_LITERT_LITERT_C_INTERNAL_LITERT_RUNTIME_API_EXPORT_H_
 
 #include "litert/c/litert_common.h"
+#include "litert/c/internal/litert_runtime_c_api.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// TODO(niuchl): Remove this function once NPU moves to the runtime context.
-// Propagates the minimum logger severity from environment options to the
-// default logger.
-LiteRtStatus LiteRtPropagateMinLoggerSeverity(LiteRtEnvironmentOptions options);
+extern LITERT_CAPI_EXPORT const LiteRtRuntimeCApiStruct kLiteRtRuntimeBuiltin;
 
 #ifdef __cplusplus
-}
+}  // extern "C"
 #endif
 
-#endif  // ODML_LITERT_LITERT_C_INTERNAL_LITERT_LOGGING_HELPER_H_
+#endif  // THIRD_PARTY_ODML_LITERT_LITERT_C_INTERNAL_LITERT_RUNTIME_API_EXPORT_H_

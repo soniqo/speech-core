@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: litert
-          key: litert-aiedge2.1.5-${{ hashFiles('scripts/fetch_litert.sh') }}
+          key: litert-aiedge2.4.1-${{ hashFiles('scripts/fetch_litert.sh') }}
 
       # ONNX Runtime + Parakeet ORT models (cache from the nightly pattern).
       - name: Cache ONNX Runtime + Parakeet models

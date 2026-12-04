@@ -48,7 +48,8 @@ for the complete texts.
 
 ## Vendored headers (source tree)
 
-- **Files:** `third_party/litert/` (~44 LiteRT C API headers)
+- **Files:** `third_party/litert/` (LiteRT 2.4.1 C API headers)
+- **Source:** [LiteRT 2.4.1 C++ SDK](https://github.com/google-ai-edge/LiteRT/releases/tag/v2.4.1)
 - **License:** Apache License 2.0 (same as LiteRT above)
 
 ## Vendored source (source tree)
