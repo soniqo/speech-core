@@ -99,7 +99,9 @@ public:
 
     // True once an <EOU> token has been decoded in the current stream
     // (Parakeet-EOU only). Lets a voice agent detect turn end from the ASR
-    // stream itself. Reset by begin_stream() / cancel_stream().
+    // stream itself. Decoding continues after <EOU>, so speech that follows
+    // (e.g. a second sentence in the same turn) is still transcribed.
+    // Reset by begin_stream() / cancel_stream().
     bool end_of_utterance() const { return eou_detected_; }
 
     // Contextual biasing (shallow fusion). Nudges beam search toward the given

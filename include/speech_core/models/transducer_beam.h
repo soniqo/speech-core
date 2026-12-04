@@ -27,9 +27,14 @@ struct BeamParams {
     int   beam_size   = 4;
     int   max_symbols = 8;
     int   blank_id    = 0;
-    int   eou_id      = -1;   ///< terminal token (ends the hypothesis); -1 = none
+    int   eou_id      = -1;   ///< end-of-utterance token; -1 = none
     int   eob_id      = -1;   ///< soft boundary: advances predictor, emits no text
     float emit_bonus  = 0.0f; ///< per-emitted-text-token reward; corrects blank bias
+    /// false: `eou_id` is terminal (ends the hypothesis).
+    /// true: `eou_id` is a boundary in a continuing stream. It is scored like
+    /// blank for the predictor (state unchanged, advance a frame), sets
+    /// `eou_seen`, and the hypothesis keeps decoding.
+    bool  continue_after_eou = false;
 };
 
 template <class State, class Aux>
@@ -39,6 +44,7 @@ struct BeamHyp {
     State            state;       ///< predictor state
     Aux              aux;         ///< biasing state (e.g. ContextGraph::State)
     bool             terminal = false;
+    bool             eou_seen = false;  ///< emitted `eou_id` (continue_after_eou mode)
 };
 
 namespace detail {
@@ -131,6 +137,9 @@ void beam_decode_frames(std::vector<BeamHyp<State, Aux>>& beams,
                 Hyp h = active[c.base];  // copy: several cands can share a base
                 h.score = c.score;
                 if (c.token == p.blank_id) {
+                    frozen.push_back(std::move(h));
+                } else if (c.token == p.eou_id && p.continue_after_eou) {
+                    h.eou_seen = true;  // boundary: like blank, predictor unchanged
                     frozen.push_back(std::move(h));
                 } else if (c.token == p.eou_id) {
                     h.state = predict(c.token, active[c.base].state);

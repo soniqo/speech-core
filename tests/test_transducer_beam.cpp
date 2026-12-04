@@ -142,6 +142,58 @@ void test_eou_terminates_and_is_not_emitted() {
     std::printf("  PASS: eou_terminates_and_is_not_emitted\n");
 }
 
+// ---------------------------------------------------------------------------
+// Streaming after EOU: two sentences, "1 <eou> 1", one per frame. State counts
+// predictor steps. With continue_after_eou the hypothesis keeps decoding and
+// <eou> leaves the predictor unchanged, so frame 1 still sees count == 1.
+// vocab: 0 = blank, 1 = text, 2 = eou.
+// ---------------------------------------------------------------------------
+struct TwoSentenceToy {
+    std::vector<float> buf;
+    const std::vector<float>& joint(int frame, int count) {
+        buf.assign(3, -10.0f);
+        buf[0] = 0.5f;
+        if (frame == 0 && count == 0) buf[1] = 5.0f;       // first sentence
+        else if (frame == 0 && count == 1) buf[2] = 5.0f;  // <eou>
+        else if (frame == 1 && count == 1) buf[1] = 5.0f;  // second sentence
+        else buf[0] = 10.0f;
+        return buf;
+    }
+    static int predict(int /*token*/, int count) { return count + 1; }
+};
+
+static const Hyp run_two_sentences(bool continue_after_eou) {
+    TwoSentenceToy toy;
+    BeamParams p;
+    p.beam_size = 4; p.max_symbols = 4; p.blank_id = 0; p.eou_id = 2; p.emit_bonus = 2.0f;
+    p.continue_after_eou = continue_after_eou;
+    auto joint = [&](int f, int s) -> const std::vector<float>& { return toy.joint(f, s); };
+
+    // Two streaming windows of one frame each; beams carry over between them.
+    std::vector<Hyp> beams;
+    beams.push_back(Hyp{{}, 0.0, 0, 0, false});
+    beam_decode_frames(beams, 0, 1, p, joint, TwoSentenceToy::predict, no_bonus);
+    beam_decode_frames(beams, 1, 1, p, joint, TwoSentenceToy::predict, no_bonus);
+    const Hyp* best = best_hyp(beams);
+    assert(best);
+    return *best;
+}
+
+void test_terminal_eou_drops_following_speech() {
+    const Hyp best = run_two_sentences(/*continue_after_eou=*/false);
+    assert(best.terminal);
+    assert((best.tokens == std::vector<int>{1}));  // second sentence lost
+    std::printf("  PASS: terminal_eou_drops_following_speech\n");
+}
+
+void test_continue_after_eou_keeps_decoding() {
+    const Hyp best = run_two_sentences(/*continue_after_eou=*/true);
+    assert(!best.terminal && best.eou_seen);
+    assert((best.tokens == std::vector<int>{1, 1}));
+    assert(best.state == 2);  // two text tokens; <eou> did not step the predictor
+    std::printf("  PASS: continue_after_eou_keeps_decoding\n");
+}
+
 int main() {
     std::printf("test_transducer_beam:\n");
     test_blank_bias_under_emits_without_reward();
@@ -149,6 +201,8 @@ int main() {
     test_reward_threshold_is_monotone();
     test_bias_breaks_ties();
     test_eou_terminates_and_is_not_emitted();
+    test_terminal_eou_drops_following_speech();
+    test_continue_after_eou_keeps_decoding();
     std::printf("All transducer beam tests passed.\n");
     return 0;
 }

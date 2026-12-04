@@ -599,9 +599,13 @@ std::string OnnxNemotronStreamingStt::decode_greedy(const std::vector<float>& en
 
             // Parakeet-EOU control tokens (no-op when the ids are -1).
             if (best == cfg_.eou_token_id) {
-                eou_detected_ = true;      // end of turn — see end_of_utterance()
-                run_decoder_step(best);
-                break;                     // stop expanding this frame
+                // End of turn — see end_of_utterance(). Parakeet-EOU also
+                // emits <EOU> at sentence boundaries inside a turn, so keep
+                // decoding: treat it like blank (advance to the next frame,
+                // predictor unchanged). Feeding <EOU> into the predictor
+                // leaves it emitting only blanks, which drops what follows.
+                eou_detected_ = true;
+                break;
             }
             if (best == cfg_.eob_token_id) {
                 run_decoder_step(best);    // soft boundary: advance predictor, no text
@@ -611,7 +615,6 @@ std::string OnnxNemotronStreamingStt::decode_greedy(const std::vector<float>& en
             emitted += token_to_text(best);
             run_decoder_step(best);  // advance the predictor for the next expansion
         }
-        if (eou_detected_) break;  // stop after end-of-utterance
     }
     return emitted;
 }
@@ -649,6 +652,7 @@ std::string OnnxNemotronStreamingStt::decode_beam(const std::vector<float>& enco
     p.eou_id      = cfg_.eou_token_id;
     p.eob_id      = cfg_.eob_token_id;
     p.emit_bonus  = cfg_.beam_emit_bonus;
+    p.continue_after_eou = true;  // same as decode_greedy(): <EOU> is not the end of the stream
 
     std::vector<float> logits;  // reused joint-output buffer (valid per joint() call)
 
@@ -672,7 +676,7 @@ std::string OnnxNemotronStreamingStt::decode_beam(const std::vector<float>& enco
                                    joint, predict, bonus);
 
     const Beam* best = best_beam();
-    if (best && best->terminal) eou_detected_ = true;
+    if (best && best->eou_seen) eou_detected_ = true;
     // Beam mode reports the full best transcript from end_stream(), not an
     // incremental per-window delta, so return nothing here.
     return {};
