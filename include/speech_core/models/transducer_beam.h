@@ -27,9 +27,13 @@ struct BeamParams {
     int   beam_size   = 4;
     int   max_symbols = 8;
     int   blank_id    = 0;
-    int   eou_id      = -1;   ///< terminal token (ends the hypothesis); -1 = none
+    int   eou_id      = -1;   ///< end-of-utterance token; -1 = none
     int   eob_id      = -1;   ///< soft boundary: advances predictor, emits no text
     float emit_bonus  = 0.0f; ///< per-emitted-text-token reward; corrects blank bias
+    /// false: `eou_id` is terminal (ends the hypothesis).
+    /// true: `eou_id` shares the frame-advance transition with blank. Keep the
+    /// higher-scoring token and set `eou_seen` when EOU wins that transition.
+    bool  continue_after_eou = false;
 };
 
 template <class State, class Aux>
@@ -39,6 +43,7 @@ struct BeamHyp {
     State            state;       ///< predictor state
     Aux              aux;         ///< biasing state (e.g. ContextGraph::State)
     bool             terminal = false;
+    bool             eou_seen = false;  ///< emitted `eou_id` (continue_after_eou mode)
 };
 
 namespace detail {
@@ -98,13 +103,24 @@ void beam_decode_frames(std::vector<BeamHyp<State, Aux>>& beams,
                 detail::log_softmax(logits, lp);
                 const int n = static_cast<int>(lp.size());
 
-                // Blank: advance a frame, predictor + aux unchanged.
-                cands.push_back({static_cast<int>(i), p.blank_id,
-                                 active[i].score + lp[p.blank_id], active[i].aux});
+                // Blank and continuing EOU advance with identical predictor
+                // and bias state. Give the pair one slot before pruning.
+                const bool merge_eou_with_blank = p.continue_after_eou
+                    && p.eou_id >= 0 && p.eou_id < n && p.eou_id != p.blank_id;
+                int advance_token = p.blank_id;
+                if (merge_eou_with_blank && lp[p.eou_id] > lp[p.blank_id]) {
+                    advance_token = p.eou_id;
+                }
+                cands.push_back({static_cast<int>(i), advance_token,
+                                 active[i].score + lp[advance_token], active[i].aux});
 
-                // Top `beam_size` non-blank tokens (logit rank == logprob rank).
+                // Rank the tokens that expand or terminate the hypothesis.
                 ranked.clear();
-                for (int t = 0; t < n; ++t) if (t != p.blank_id) ranked.emplace_back(lp[t], t);
+                for (int t = 0; t < n; ++t) {
+                    if (t != p.blank_id && (!merge_eou_with_blank || t != p.eou_id)) {
+                        ranked.emplace_back(lp[t], t);
+                    }
+                }
                 const size_t keep = std::min(static_cast<size_t>(beam_size), ranked.size());
                 std::partial_sort(ranked.begin(), ranked.begin() + keep, ranked.end(),
                                   [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -133,8 +149,12 @@ void beam_decode_frames(std::vector<BeamHyp<State, Aux>>& beams,
                 if (c.token == p.blank_id) {
                     frozen.push_back(std::move(h));
                 } else if (c.token == p.eou_id) {
-                    h.state = predict(c.token, active[c.base].state);
-                    h.terminal = true;
+                    if (p.continue_after_eou) {
+                        h.eou_seen = true;
+                    } else {
+                        h.state = predict(c.token, active[c.base].state);
+                        h.terminal = true;
+                    }
                     frozen.push_back(std::move(h));
                 } else if (c.token == p.eob_id) {
                     h.state = predict(c.token, active[c.base].state);

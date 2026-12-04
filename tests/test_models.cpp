@@ -23,6 +23,7 @@
 #include "speech_core/models/onnx_cosyvoice3_tts.h"
 #include "speech_core/models/onnx_whisper_stt.h"
 #include "speech_core/models/onnx_canary_stt.h"
+#include "speech_core/models/onnx_nemotron_streaming_stt.h"
 #include "speech_core/models/onnx_sidon_restorer.h"
 #include "speech_core/models/onnx_voxcpm2_tts.h"
 #include "speech_core/models/onnx_personaplex.h"
@@ -129,15 +130,18 @@ std::string env_model_dir() {
     return env ? env : "";
 }
 
+std::string test_data_dir() {
+#ifdef SPEECH_CORE_TEST_DATA_DIR
+    return SPEECH_CORE_TEST_DATA_DIR;
+#else
+    return "tests/data";
+#endif
+}
+
 /// Path to the test audio fixture, sourced from speech-swift
 /// (Tests/Qwen3ASRTests/Resources/test_audio.wav, 24 kHz mono PCM16).
-/// CMake passes the source dir via SPEECH_CORE_TEST_DATA_DIR.
 std::string test_audio_path() {
-#ifdef SPEECH_CORE_TEST_DATA_DIR
-    return std::string(SPEECH_CORE_TEST_DATA_DIR) + "/test_audio.wav";
-#else
-    return "tests/data/test_audio.wav";
-#endif
+    return test_data_dir() + "/test_audio.wav";
 }
 
 // Generate a 16 kHz tone (sine) and 16 kHz silence chunk.
@@ -267,6 +271,53 @@ void test_parakeet_stt(const std::string& dir) {
 
     std::printf("ok (silence text=\"%s\" conf=%.3f)\n",
                 result.text.c_str(), result.confidence);
+}
+
+void test_parakeet_eou_streaming(const std::string&) {
+    using Stt = speech_core::OnnxNemotronStreamingStt;
+    const std::string dir = test_data_dir() + "/parakeet_eou";
+    constexpr int sample_rate = 16000;
+    constexpr size_t window = 4 * 160;
+    constexpr size_t shift = 2 * 160;
+    const std::vector<float> silence(window, 0.0f);
+
+    REQUIRE(!Stt::Config{}.continue_after_eou);
+    for (int beam_size : {0, 4}) {
+        for (bool continue_after_eou : {false, true}) {
+            std::printf("  test_parakeet_eou_streaming (beam=%d continue_after_eou=%d) ... ",
+                        beam_size, continue_after_eou);
+            Stt::Config cfg;
+            cfg.beam_size = beam_size;
+            cfg.continue_after_eou = continue_after_eou;
+            Stt stt(dir + "/encoder.onnx", dir + "/decoder.onnx", dir + "/joint.onnx",
+                    dir + "/vocab.json", cfg, /*hw_accel=*/false);
+            const char* expected = continue_after_eou ? "stop never mind" : "stop";
+
+            // The first window emits "stop" and EOU. Finalization flushes
+            // the overlapping audio, which can emit "never mind".
+            stt.begin_stream(sample_rate);
+            REQUIRE(!stt.end_of_utterance());
+            stt.push_chunk(silence.data(), window);
+            REQUIRE(stt.end_of_utterance());
+            REQUIRE(stt.end_stream().text == expected);
+
+            stt.begin_stream(sample_rate);
+            REQUIRE(!stt.end_of_utterance());
+            stt.push_chunk(silence.data(), window);
+            REQUIRE(stt.end_of_utterance());
+            stt.push_chunk(silence.data(), shift);
+            REQUIRE(stt.end_of_utterance());
+            REQUIRE(stt.end_stream().text == expected);
+
+            stt.begin_stream(sample_rate);
+            stt.push_chunk(silence.data(), window);
+            REQUIRE(stt.end_of_utterance());
+            stt.cancel_stream();
+            REQUIRE(!stt.end_of_utterance());
+            REQUIRE(stt.end_stream().text.empty());
+            std::printf("ok\n");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1664,15 +1715,7 @@ void test_onnx_personaplex_load(const std::string& dir) {
 }  // namespace
 
 int main() {
-    std::string dir = env_model_dir();
-    if (dir.empty()) {
-        std::printf("SPEECH_MODEL_DIR not set — skipping model tests\n");
-        std::printf("(run scripts/download_models.sh and re-run with SPEECH_MODEL_DIR=scripts/models)\n");
-        return 0;
-    }
-
-    std::printf("Running model tests against %s\n", dir.c_str());
-
+    const std::string dir = env_model_dir();
     auto run = [&](const char* name, void (*fn)(const std::string&)) {
         try {
             fn(dir);
@@ -1688,6 +1731,14 @@ int main() {
     };
 
     #define RUN(t) run(#t, t)
+    RUN(test_parakeet_eou_streaming);
+    if (dir.empty()) {
+        std::printf("SPEECH_MODEL_DIR not set, skipping tests that need downloaded models\n");
+        std::printf("(run scripts/download_models.sh and re-run with SPEECH_MODEL_DIR=scripts/models)\n");
+        return failures == 0 ? 0 : 1;
+    }
+
+    std::printf("Running model tests against %s\n", dir.c_str());
     RUN(test_onnx_engine_provider_resolution);
     RUN(test_silero_vad);
     RUN(test_silero_vad_real_speech);

@@ -934,11 +934,12 @@ auto final   = stt.end_stream();
 // three-graph cache-aware RNN-T contract), so it runs through the same wrapper.
 // Point it at the model directory; the wrapper self-configures dims, vocab, and
 // the <EOU>/<EOB> token ids from config.json.
+speech_core::OnnxNemotronStreamingStt::Config cfg;
 speech_core::OnnxNemotronStreamingStt stt(
     "/models/parakeet-eou-encoder.onnx",
     "/models/parakeet-eou-decoder.onnx",
     "/models/parakeet-eou-joint.onnx",
-    "/models/vocab.json");
+    "/models/vocab.json", cfg);
 
 stt.begin_stream(16000);
 stt.push_chunk(audio_chunk, chunk_len);
@@ -955,11 +956,16 @@ auto final = stt.end_stream();
   committing `outputFrames` encoder frames per step. Pre-emphasis (config
   `preEmphasis`) is applied to the waveform with cross-window carry.
 - Same runtime as Nemotron streaming: when `config.json` declares `eouTokenId` /
-  `eobTokenId`, the decoder treats `<EOU>` as end-of-turn (surfaced through
-  `end_of_utterance()`, not written into the transcript) and `<EOB>` as a soft
-  boundary. A config without those ids is plain Nemotron and is byte-identical to
-  before.
-- **Decoding.** Greedy by default and byte-identical to prior releases. Set
+  `eobTokenId`, the decoder treats `<EOU>` as the end of the utterance by
+  default and `<EOB>` as a soft boundary. Both tokens are omitted from the
+  transcript.
+- **External turn detection.** Set `cfg.continue_after_eou = true` before
+  constructing the recognizer when VAD or Smart Turn ends the turn. Continue
+  feeding audio through `<EOU>` and call `end_stream()` when your detector
+  ends the turn. In this mode, `end_of_utterance()` is a sticky advisory signal.
+  Beam search checks the leading hypothesis at the end of each encoder window.
+  `begin_stream()` and `cancel_stream()` clear the flag in both modes.
+- **Decoding.** Greedy by default. Set
   `Config.beam_size > 1` for modified RNN-T beam search: N hypotheses, each with
   its own predictor state and context position, carried across streaming windows.
   Greedy stays the default; beam is opt-in.

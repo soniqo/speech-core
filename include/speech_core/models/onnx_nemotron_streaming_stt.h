@@ -54,21 +54,17 @@ public:
         int conv_cache_size   = 8;     // cache_last_time conv dim (kernel-1)
         int max_symbols       = 8;     // expansions per encoder frame
         int subsampling_factor = 8;    // encoder frame : mel frame ratio (EOU streaming shift)
-        // End-of-utterance / end-of-boundary tokens (Parakeet-EOU). Read from
-        // config.json's eouTokenId / eobTokenId. -1 = disabled (plain Nemotron
-        // streaming), in which case these ids are never special-cased and the
-        // decode path is byte-identical to before. When set, <EOU> ends the
-        // current utterance (surfaced via end_of_utterance()) and <EOB> is a
-        // soft boundary that is not emitted into the transcript.
+        // Parakeet-EOU boundary tokens from config.json. An id of -1 disables
+        // the corresponding token. <EOU> signals end_of_utterance() and <EOB>
+        // advances the predictor. Both are omitted from the transcript.
         int eou_token_id      = -1;
         int eob_token_id      = -1;
         // Pre-emphasis coefficient applied to the waveform before the mel
         // frontend (NeMo `preemph`, read from config.json's preEmphasis).
         // 0 = disabled, keeping the plain-Nemotron path unchanged.
         float preemph         = 0.0f;
-        // RNN-T decoding: <=1 keeps the original greedy path (byte-identical);
-        // >1 enables modified beam search, which is what contextual biasing
-        // (set_context_phrases) rides on. Greedy stays the default.
+        // Beam widths up to 1 use greedy decoding. Larger widths enable beam
+        // search and contextual biasing via set_context_phrases().
         int   beam_size       = 0;
         // Per-emitted-token reward for beam search — a shallow-fusion blank
         // penalty for models whose beam under-emits (blank-heavy hypotheses
@@ -78,6 +74,10 @@ public:
         // there causes over-emission/hallucination. Raise only for a model
         // measured to truncate. See transducer_beam.h.
         float beam_emit_bonus = 0.0f;
+        // Let VAD or another external endpoint detector own the stream.
+        // When enabled, <EOU> advances one frame and keeps the predictor state.
+        // The default keeps <EOU> terminal.
+        bool continue_after_eou = false;
     };
 
     OnnxNemotronStreamingStt(const std::string& encoder_path,
@@ -97,9 +97,10 @@ public:
     TranscriptionResult transcribe(const float* audio, size_t length, int sample_rate) override;
     int input_sample_rate() const override { return cfg_.sample_rate; }
 
-    // True once an <EOU> token has been decoded in the current stream
-    // (Parakeet-EOU only). Lets a voice agent detect turn end from the ASR
-    // stream itself. Reset by begin_stream() / cancel_stream().
+    // Latched after <EOU> in the current stream (Parakeet-EOU only). Beam
+    // search checks the highest-scoring hypothesis after each encoder window.
+    // With continue_after_eou enabled, this is an advisory boundary signal.
+    // begin_stream() and cancel_stream() clear it.
     bool end_of_utterance() const { return eou_detected_; }
 
     // Contextual biasing (shallow fusion). Nudges beam search toward the given
